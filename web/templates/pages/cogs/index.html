@@ -1,5 +1,46 @@
 {{define "content"}}
-<div class="page-header"><div><h1>HPP per Porsi</h1><p class="page-subtitle">Harga bahan berlaku per {{.asOf}}</p></div></div>
+<div class="page-header">
+  <div>
+    <h1>HPP per Porsi (Estimasi)</h1>
+    <p class="page-subtitle">Berdasarkan resep dan harga acuan bahan berlaku per {{.asOf}}</p>
+  </div>
+  <div class="actions">
+    <a href="/cogs/actual/new" class="button">Catat Produksi &amp; HPP Aktual</a>
+  </div>
+</div>
+
+<div class="button-group" role="group" aria-label="Pilih mode HPP">
+  <a href="/cogs" class="button button--sm">HPP Estimasi (Acuan)</a>
+  <a href="/cogs/actual" class="button button--sm button--secondary">HPP Aktual (Realisasi FIFO)</a>
+</div>
+
 {{template "form-errors" .errors}}
-<div class="table-wrap"><table><thead><tr><th>Menu</th><th class="num">HPP per Porsi</th><th>Status</th></tr></thead><tbody>{{range .menus}}<tr><td><a href="/cogs/{{.ID}}"><strong>{{.Name}}</strong></a></td><td class="num">{{if .Cogs}}{{.Cogs}}{{else}}<span class="muted">—</span>{{end}}</td><td>{{if eq .Status "complete"}}<span class="badge badge--current">Lengkap</span>{{else if eq .Status "incomplete"}}<span class="badge">Harga belum lengkap ({{.MissingCount}} bahan)</span>{{else}}<span class="badge badge--muted">Resep belum berisi bahan</span>{{end}}</td></tr>{{else}}<tr><td colspan="3" class="empty">Belum ada menu.</td></tr>{{end}}</tbody></table></div>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Menu</th>
+        <th class="num">HPP Estimasi / Porsi</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .menus}}
+      <tr>
+        <td><a href="/cogs/{{.ID}}"><strong>{{.Name}}</strong></a></td>
+        <td class="num">{{if .Cogs}}{{.Cogs}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td>
+          {{if eq .Status "complete"}}<span class="badge badge--current">Lengkap</span>
+          {{else if eq .Status "incomplete"}}<span class="badge">Harga belum lengkap ({{.MissingCount}} bahan)</span>
+          {{else}}<span class="badge badge--muted">Resep belum berisi bahan</span>{{end}}
+        </td>
+      </tr>
+      {{else}}
+      <tr>
+        <td colspan="3" class="empty">Belum ada menu.</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
 {{end}}

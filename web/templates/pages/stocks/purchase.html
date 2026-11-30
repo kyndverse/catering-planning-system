@@ -7,7 +7,7 @@
 
 <form method="post" action="{{.form.Action}}" class="form">
   <div class="field">
-    <label for="movement_date">Tanggal Pembelian</label>
+    <label for="movement_date">Tanggal Pembelian / Terima</label>
     <input
       id="movement_date"
       name="movement_date"
@@ -35,6 +35,11 @@
   </div>
 
   <div class="field">
+    <label for="supplier">Pemasok (opsional)</label>
+    <input id="supplier" name="supplier" type="text" maxlength="100" value="{{.form.Data.Supplier}}" placeholder="Contoh: Toko Makmur" autocomplete="off" />
+  </div>
+
+  <div class="field">
     <label for="quantity">Jumlah Dibeli</label>
     <input
       id="quantity"
@@ -48,7 +53,7 @@
       required
     />
     <p class="field-hint">
-      Dalam satuan beli (yang ada di tanda kurung). Sistem mengonversinya ke satuan dasar.
+      Dalam satuan beli (yang ada di tanda kurung). Sistem mengonversinya ke satuan dasar dan mencatat sebagai batch FIFO baru.
     </p>
     <p class="field-hint preview-line" id="purchase-preview" aria-live="polite"></p>
   </div>
@@ -71,10 +76,9 @@
 
   <div class="field">
     <label for="note">Catatan (opsional)</label>
-    <input id="note" name="note" type="text" maxlength="200" value="{{.form.Data.Note}}" placeholder="Contoh: Toko Makmur" autocomplete="off" />
+    <input id="note" name="note" type="text" maxlength="200" value="{{.form.Data.Note}}" placeholder="Contoh: Nota #123" autocomplete="off" />
   </div>
 
-  <!-- OPSIONAL: hapus blok ini jika harga acuan tidak ingin diperbarui dari pembelian. -->
   <div class="field">
     <div class="check-row">
       <input id="update_price" name="update_price" type="checkbox" value="1" {{if .form.Data.UpdatePrice}}checked{{end}} />
@@ -82,7 +86,7 @@
     </div>
     <p class="field-hint">
       Harga per satuan beli dari pembelian ini menjadi harga acuan baru, berlaku mulai tanggal pembelian.
-      Harga acuan dipakai untuk HPP dan perkiraan biaya belanja.
+      Harga acuan dipakai untuk HPP estimasi dan perkiraan biaya belanja.
     </p>
   </div>
 
@@ -93,34 +97,32 @@
 </form>
 
 <script>
-  // Hanya pratinjau tampilan. Konversi dan angka yang disimpan dihitung ulang oleh server.
   (function () {
     var sel = document.getElementById("ingredient_id");
     var qty = document.getElementById("quantity");
     var cost = document.getElementById("total_cost");
     var out = document.getElementById("purchase-preview");
-    var nf = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
-
     function update() {
       var opt = sel.options[sel.selectedIndex];
+      var baseQty = parseFloat(opt && opt.getAttribute("data-base-qty"));
+      var baseUnit = opt && opt.getAttribute("data-base-unit");
       var q = parseFloat(qty.value);
-      var base = opt ? parseFloat(opt.getAttribute("data-base-qty")) : NaN;
-      if (!opt || !opt.value || !(q > 0) || !(base > 0)) {
+      var c = parseFloat(cost.value);
+      if (!baseQty || !(q > 0)) {
         out.textContent = "";
         return;
       }
-      var text = "= " + nf.format(q * base) + " " + opt.getAttribute("data-base-unit");
-      var c = parseFloat(cost.value);
-      if (cost.value !== "" && c >= 0) {
-        text += " · Rp" + nf.format(c / q) + " per " + opt.getAttribute("data-purchase-unit");
+      var added = q * baseQty;
+      var msg = "Masuk stok: +" + added.toLocaleString("id-ID", { maximumFractionDigits: 4 }) + " " + baseUnit;
+      if (c >= 0 && added > 0) {
+        var unitCost = c / added;
+        msg += " (Rp" + unitCost.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + " / " + baseUnit + ")";
       }
-      out.textContent = text;
+      out.textContent = msg;
     }
-
-    [sel, qty, cost].forEach(function (el) {
-      el.addEventListener("input", update);
-      el.addEventListener("change", update);
-    });
+    sel.addEventListener("change", update);
+    qty.addEventListener("input", update);
+    cost.addEventListener("input", update);
     update();
   })();
 </script>

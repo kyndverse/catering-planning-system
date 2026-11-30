@@ -5,6 +5,7 @@
     <a href="/stock/purchases/new" class="button">Catat Pembelian</a>
     <a href="/stock/usages/new" class="button button--secondary">Catat Pemakaian</a>
     <a href="/stock/adjustments/new" class="button button--secondary">Koreksi Stok</a>
+    <a href="/stock/batches" class="button button--secondary">Batch FIFO</a>
     <a href="/stock/movements" class="button button--secondary">Riwayat</a>
   </div>
 </div>
@@ -17,8 +18,8 @@
 
 <form method="get" action="/stock" class="filter-form">
   <div class="field">
-    <label for="q">Cari Bahan</label>
-    <input id="q" name="q" type="search" value="{{.filter.Q}}" placeholder="Nama bahan" autocomplete="off" />
+    <label for="q">Cari Bahan / Komponen</label>
+    <input id="q" name="q" type="search" value="{{.filter.Q}}" placeholder="Nama bahan atau komponen" autocomplete="off" />
   </div>
   <div class="actions">
     <button type="submit" class="button button--secondary">Cari</button>
@@ -28,41 +29,94 @@
 
 <div class="alert-wide">{{template "form-errors" .errors}}</div>
 
-<div class="table-wrap">
-  <table>
-    <thead>
-      <tr>
-        <th>Bahan Baku</th>
-        <th class="num">Stok</th>
-        <th class="num">Setara Satuan Beli</th>
-        <th>Mutasi Terakhir</th>
-        <th><span class="sr-only">Aksi</span></th>
-      </tr>
-    </thead>
-    <tbody>
-      {{range .stocks}}
-      <tr>
-        <td><a href="/stock/movements?ingredient_id={{.IngredientID}}"><strong>{{.Name}}</strong></a></td>
-        <td class="num{{if .Negative}} qty-out{{end}}">
-          {{.Stock}} {{.Unit}}
-          {{if .Negative}}<span class="badge badge--shortage">Negatif</span>{{end}}
-        </td>
-        <td class="num">{{.PurchaseEquivalent}}</td>
-        <td>{{if .LastMovement}}{{.LastMovement}}{{else}}<span class="muted">—</span>{{end}}</td>
-        <td>
-          <div class="actions">
-            <a href="/stock/movements?ingredient_id={{.IngredientID}}" class="button button--secondary button--sm">Riwayat</a>
-          </div>
-        </td>
-      </tr>
-      {{else}}
-      <tr>
-        <td colspan="5" class="empty">
-          {{if .filter.Q}}Tidak ada bahan yang cocok dengan pencarian.{{else}}Belum ada bahan baku. Tambahkan di halaman Bahan Baku.{{end}}
-        </td>
-      </tr>
-      {{end}}
-    </tbody>
-  </table>
+<div class="stack">
+  <section>
+    <h2 class="section-title">Stok Bahan Baku (FIFO)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Bahan Baku</th>
+            <th class="num">Stok Tersedia</th>
+            <th class="num">Setara Satuan Beli</th>
+            <th class="num">Batch Aktif</th>
+            <th>Mutasi Terakhir</th>
+            <th><span class="sr-only">Aksi</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .stocks}}
+          <tr>
+            <td><a href="/stock/batches?ingredient_id={{.IngredientID}}"><strong>{{.Name}}</strong></a></td>
+            <td class="num{{if .Negative}} qty-out{{end}}">
+              {{.Stock}} {{.Unit}}
+              {{if .Negative}}<span class="badge badge--shortage">Negatif</span>{{end}}
+            </td>
+            <td class="num">{{.PurchaseEquivalent}}</td>
+            <td class="num">{{.ActiveBatches}}</td>
+            <td>{{if .LastMovement}}{{.LastMovement}}{{else}}<span class="muted">—</span>{{end}}</td>
+            <td>
+              <div class="actions">
+                <a href="/stock/batches?ingredient_id={{.IngredientID}}" class="button button--secondary button--sm">Batch</a>
+                <a href="/stock/movements?ingredient_id={{.IngredientID}}" class="button button--secondary button--sm">Riwayat</a>
+              </div>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="6" class="empty">
+              {{if .filter.Q}}Tidak ada bahan yang cocok dengan pencarian.{{else}}Belum ada bahan baku. Tambahkan di halaman Bahan Baku.{{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="page-header">
+      <h2 class="section-title">Stok Komponen Olahan</h2>
+      <a href="/components/new" class="button button--secondary button--sm">Catat Produksi Komponen</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Komponen / Olahan</th>
+            <th>Jenis</th>
+            <th class="num">Stok Tersedia</th>
+            <th class="num">Biaya Rata-rata / Satuan</th>
+            <th class="num">Batch Aktif</th>
+            <th>Produksi Terakhir</th>
+            <th><span class="sr-only">Aksi</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .componentStocks}}
+          <tr>
+            <td><a href="/recipes/{{.RecipeID}}"><strong>{{.RecipeName}}</strong></a></td>
+            <td><span class="badge badge--muted">{{.TypeLabel}}</span></td>
+            <td class="num">{{.Stock}} {{.YieldUnit}}</td>
+            <td class="num">{{if .AvgUnitCost}}{{.AvgUnitCost}}{{else}}<span class="muted">—</span>{{end}}</td>
+            <td class="num">{{.ActiveBatches}}</td>
+            <td>{{if .LastAt}}{{.LastAt}}{{else}}<span class="muted">—</span>{{end}}</td>
+            <td>
+              <div class="actions">
+                <a href="/components/new?recipe_id={{.RecipeID}}" class="button button--secondary button--sm">Produksi</a>
+              </div>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="7" class="empty">
+              {{if .filter.Q}}Tidak ada komponen yang cocok dengan pencarian.{{else}}Belum ada resep bertipe Komponen atau Olahan.{{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
 </div>
 {{end}}

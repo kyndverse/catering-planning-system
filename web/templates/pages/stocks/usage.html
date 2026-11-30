@@ -1,17 +1,15 @@
 {{define "content"}}
 <div class="page-header">
-  <h1>Catat Pemakaian</h1>
+  <h1>Catat Pemakaian Bahan / Komponen</h1>
 </div>
-
-{{if .warning}}
-<div class="notice notice--warning" role="alert">{{.warning}}</div>
-{{end}}
 
 {{template "form-errors" .form.Errors}}
 
-<form method="post" action="{{.form.Action}}" class="form">
-  <input type="hidden" name="confirm_negative" value="{{.form.Data.ConfirmNegative}}" />
+<div class="notice" role="note">
+  Pemakaian dialokasikan ke batch persediaan tertua (FIFO) dan akan <strong>ditolak otomatis</strong> jika stok tersedia tidak mencukupi.
+</div>
 
+<form method="post" action="{{.form.Action}}" class="form">
   <div class="field">
     <label for="movement_date">Tanggal Pemakaian</label>
     <input
@@ -37,12 +35,19 @@
   </div>
 
   <div class="field">
-    <label for="ingredient_id">Bahan Baku</label>
-    <select id="ingredient_id" name="ingredient_id" required>
-      <option value="">Pilih bahan…</option>
-      {{range .ingredientOptions}}
-      <option value="{{.ID}}" {{if eq $.form.Data.IngredientID (printf "%d" .ID)}}selected{{end}}>{{.Name}} ({{.BaseUnit}}) — stok {{.Stock}} {{.BaseUnit}}</option>
-      {{end}}
+    <label for="item">Bahan Baku atau Komponen Olahan</label>
+    <select id="item" name="item" required>
+      <option value="">Pilih bahan atau komponen…</option>
+      <optgroup label="Bahan Baku">
+        {{range .ingredientOptions}}
+        <option value="ingredient:{{.ID}}" {{if eq $.form.Data.Item (printf "ingredient:%d" .ID)}}selected{{end}}>{{.Name}} ({{.BaseUnit}}) — stok {{.Stock}} {{.BaseUnit}}</option>
+        {{end}}
+      </optgroup>
+      <optgroup label="Komponen Olahan">
+        {{range .componentOptions}}
+        <option value="component:{{.ID}}" {{if eq $.form.Data.Item (printf "component:%d" .ID)}}selected{{end}}>{{.Name}} ({{.YieldUnit}}) — stok {{.Stock}} {{.YieldUnit}}</option>
+        {{end}}
+      </optgroup>
     </select>
   </div>
 
@@ -59,7 +64,7 @@
       placeholder="Contoh: 3000"
       required
     />
-    <p class="field-hint">Dalam satuan dasar bahan (yang ada di tanda kurung).</p>
+    <p class="field-hint">Dalam satuan dasar bahan atau satuan hasil komponen (yang ada di tanda kurung).</p>
   </div>
 
   <div class="field">

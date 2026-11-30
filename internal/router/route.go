@@ -16,6 +16,7 @@ type RouteConfig struct {
 	OrderHandler       *handler.OrderHandler
 	ProductionHandler  *handler.ProductionHandler
 	StockHandler       *handler.StockHandler
+	ComponentHandler   *handler.ComponentHandler
 	CogsHandler        *handler.CogsHandler
 	UsageReportHandler *handler.UsageReportHandler
 }
@@ -71,12 +72,23 @@ func (c *RouteConfig) Setup() {
 	c.App.Get("/production", c.ProductionHandler.Index)
 	c.App.Get("/production/{date}", c.ProductionHandler.Show)
 	c.App.Get("/cogs", c.CogsHandler.Index)
+	c.App.Get("/cogs/actual", c.CogsHandler.ActualIndex)
+	c.App.Get("/cogs/actual/new", c.CogsHandler.ActualNewPage)
+	c.App.Post("/cogs/actual", c.CogsHandler.ActualCreate)
+	c.App.Get("/cogs/actual/{id}", c.CogsHandler.ActualShow)
 	c.App.Get("/cogs/{menuID}", c.CogsHandler.Show)
 	c.App.Get("/reports/usage", c.UsageReportHandler.Index)
 	c.App.Get("/reports/usage/{date}", c.UsageReportHandler.Show)
 
+	// Components (Produksi Komponen)
+	c.App.Get("/components", c.ComponentHandler.Index)
+	c.App.Get("/components/new", c.ComponentHandler.NewPage)
+	c.App.Post("/components", c.ComponentHandler.Create)
+	c.App.Get("/components/{id}", c.ComponentHandler.Show)
+
 	// Stock
 	c.App.Get("/stock", c.StockHandler.Index)
+	c.App.Get("/stock/batches", c.StockHandler.Batches)
 	c.App.Get("/stock/movements", c.StockHandler.Movements)
 	c.App.Get("/stock/purchases/new", c.StockHandler.NewPurchasePage)
 	c.App.Post("/stock/purchases", c.StockHandler.CreatePurchase)

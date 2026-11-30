@@ -1,0 +1,99 @@
+{{define "content"}}
+<div class="page-header">
+  <div>
+    <div class="header-title">
+      <h1>{{.production.RecipeName}}</h1>
+      <span class="badge badge--muted">{{.production.TypeLabel}}</span>
+    </div>
+    <p class="page-subtitle">Tanggal produksi: {{.production.ProductionDate}}</p>
+  </div>
+  <div class="actions">
+    <a href="/components/new?recipe_id={{.production.RecipeID}}" class="button">Produksi Lagi</a>
+    <a href="/components" class="button button--secondary">Kembali</a>
+  </div>
+</div>
+
+<div class="stack">
+  <section class="summary">
+    <dl>
+      <div>
+        <dt>Target Produksi</dt>
+        <dd>{{.production.TargetQty}} {{.production.YieldUnit}}</dd>
+      </div>
+      <div>
+        <dt>Hasil Aktual</dt>
+        <dd>{{.production.ActualQty}} {{.production.YieldUnit}}</dd>
+      </div>
+      <div>
+        <dt>Sisa Stok Batch</dt>
+        <dd>{{.production.RemainingQty}} {{.production.YieldUnit}}</dd>
+      </div>
+      <div>
+        <dt>Total Biaya Bahan (FIFO)</dt>
+        <dd>{{.production.TotalCost}}</dd>
+      </div>
+      <div>
+        <dt>Biaya per {{.production.YieldUnit}}</dt>
+        <dd>{{.production.UnitCost}}</dd>
+      </div>
+      {{if .production.Note}}
+      <div>
+        <dt>Catatan</dt>
+        <dd>{{.production.Note}}</dd>
+      </div>
+      {{end}}
+    </dl>
+  </section>
+
+  <section>
+    <h2 class="section-title">Rincian Pemakaian &amp; Alokasi Batch (FIFO)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Bahan / Sub-Komponen</th>
+            <th>Jenis</th>
+            <th class="num">Jumlah Terpakai</th>
+            <th class="num">Biaya Aktual</th>
+            <th class="num">Porsi Biaya</th>
+            <th>Sumber Batch (FIFO)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .usages}}
+          {{$u := .}}
+          <tr>
+            <td><strong>{{.ItemName}}</strong></td>
+            <td><span class="badge badge--muted">{{.KindLabel}}</span></td>
+            <td class="num">{{.Quantity}} {{.Unit}}</td>
+            <td class="num"><strong>{{.TotalCost}}</strong></td>
+            <td class="num">{{.Share}}</td>
+            <td>
+              {{range .BatchAllocations}}
+              <div>Batch #{{.BatchID}} ({{.ReceivedDate}}{{if .Supplier}} · {{.Supplier}}{{end}}): {{.QtyTaken}} {{$u.Unit}} · {{.UnitCost}} = <strong>{{.Cost}}</strong></div>
+              {{end}}
+              {{range .ComponentAllocations}}
+              <div><a href="/components/{{.ComponentProductionID}}">Produksi #{{.ComponentProductionID}}</a> ({{.ProductionDate}}): {{.QtyTaken}} {{.Unit}} · {{.UnitCost}} = <strong>{{.Cost}}</strong></div>
+              {{end}}
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="6" class="empty">Tidak ada catatan pemakaian bahan.</td>
+          </tr>
+          {{end}}
+        </tbody>
+        {{if .usages}}
+        <tfoot>
+          <tr>
+            <td colspan="3">Total Biaya Produksi Komponen</td>
+            <td class="num">{{.production.TotalCost}}</td>
+            <td colspan="2"></td>
+          </tr>
+        </tfoot>
+        {{end}}
+      </table>
+    </div>
+  </section>
+</div>
+{{end}}

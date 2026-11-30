@@ -97,13 +97,13 @@ type UsageProduction struct {
 	OrderCount, TotalPortions       int
 }
 type UsageRow struct {
-	IngredientName, Unit, Planned, Actual, Variance, VariancePct, VarianceValue, Status string
-	HasPrice                                                                            bool
+	IngredientName, Unit, Planned, Actual, Variance, VariancePct, VarianceValue, ActualCost, Status string
+	HasPrice, HasActualCost                                                                         bool
 }
 type UsageSummaryView struct {
-	OverCount, UnderCount, UnrecordedCount int
-	TotalVarianceValue                     string
-	HasValue, ValueOver, PriceIncomplete   bool
+	OverCount, UnderCount, UnrecordedCount              int
+	TotalVarianceValue, TotalActualCost                 string
+	HasValue, HasActualCost, ValueOver, PriceIncomplete bool
 }
 
 func UsageDates(rows []model.UsageDateSummary) []UsageDateRow {
@@ -117,7 +117,18 @@ func UsageReport(x *model.UsageReport) (UsageProduction, []UsageRow, UsageSummar
 	p := UsageProduction{Date: timeutil.FormatDateISO(x.Date), Label: timeutil.FormatDateID(x.Date), PrevDate: timeutil.FormatDateISO(x.Date.AddDate(0, 0, -1)), NextDate: timeutil.FormatDateISO(x.Date.AddDate(0, 0, 1)), OrderCount: x.OrderCount, TotalPortions: x.TotalPortions}
 	rows := make([]UsageRow, 0, len(x.Lines))
 	for _, line := range x.Lines {
-		v := UsageRow{IngredientName: line.IngredientName, Unit: line.Unit, Planned: FormatQuantity(line.Planned.RatString()), Actual: FormatQuantity(line.Actual.RatString()), Status: line.Status, HasPrice: line.Value != nil}
+		v := UsageRow{
+			IngredientName: line.IngredientName,
+			Unit:           line.Unit,
+			Planned:        FormatQuantity(line.Planned.RatString()),
+			Actual:         FormatQuantity(line.Actual.RatString()),
+			Status:         line.Status,
+			HasPrice:       line.Value != nil,
+			HasActualCost:  line.ActualCost != nil,
+		}
+		if line.ActualCost != nil {
+			v.ActualCost = FormatRupiah(line.ActualCost, 0, 0)
+		}
 		if line.Status != "unrecorded" {
 			v.Variance = FormatSigned(line.Variance.RatString())
 			v.VariancePct = FormatPercentSigned(line.Pct)
@@ -127,10 +138,20 @@ func UsageReport(x *model.UsageReport) (UsageProduction, []UsageRow, UsageSummar
 		}
 		rows = append(rows, v)
 	}
-	s := UsageSummaryView{OverCount: x.Summary.OverCount, UnderCount: x.Summary.UnderCount, UnrecordedCount: x.Summary.UnrecordedCount, HasValue: x.Summary.HasValue, PriceIncomplete: x.Summary.PriceIncomplete}
+	s := UsageSummaryView{
+		OverCount:       x.Summary.OverCount,
+		UnderCount:      x.Summary.UnderCount,
+		UnrecordedCount: x.Summary.UnrecordedCount,
+		HasValue:        x.Summary.HasValue,
+		HasActualCost:   x.Summary.HasActualCost,
+		PriceIncomplete: x.Summary.PriceIncomplete,
+	}
 	if s.HasValue {
 		s.TotalVarianceValue = FormatRupiahSigned(x.Summary.TotalValue)
 		s.ValueOver = x.Summary.TotalValue.Sign() > 0
+	}
+	if s.HasActualCost {
+		s.TotalActualCost = FormatRupiah(x.Summary.TotalActualCost, 0, 0)
 	}
 	return p, rows, s
 }

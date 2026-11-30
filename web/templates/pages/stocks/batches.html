@@ -1,0 +1,81 @@
+{{define "content"}}
+<div class="page-header">
+  <h1>Batch Stok (Urutan FIFO)</h1>
+  <div class="actions">
+    <a href="/stock/purchases/new" class="button">Catat Pembelian</a>
+    <a href="/stock" class="button button--secondary">Kembali ke Stok</a>
+  </div>
+</div>
+
+<form method="get" action="/stock/batches" class="filter-form">
+  <div class="field">
+    <label for="ingredient_id">Bahan Baku</label>
+    <select id="ingredient_id" name="ingredient_id">
+      <option value="">Semua bahan</option>
+      {{range .ingredientOptions}}
+      <option value="{{.ID}}" {{if eq $.filter.IngredientID (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>
+      {{end}}
+    </select>
+  </div>
+  <div class="field">
+    <div class="check-row">
+      <input id="only_remaining" name="only_remaining" type="checkbox" value="1" {{if eq .filter.OnlyRemaining "1"}}checked{{end}} />
+      <label for="only_remaining">Hanya batch tersisa</label>
+    </div>
+  </div>
+  <div class="actions">
+    <button type="submit" class="button button--secondary">Terapkan</button>
+    <a href="/stock/batches" class="button button--secondary">Reset</a>
+  </div>
+</form>
+
+<div class="alert-wide">{{template "form-errors" .errors}}</div>
+
+<div class="notice" role="note">
+  Pemakaian bahan akan mengambil stok dari batch paling lama terlebih dahulu (First In, First Out) berdasarkan tanggal terima.
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Tanggal Terima</th>
+        <th>Bahan Baku</th>
+        <th>Pemasok</th>
+        <th class="num">Awal</th>
+        <th class="num">Sisa</th>
+        <th class="num">Harga / Satuan Dasar</th>
+        <th class="num">Total Biaya Batch</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .batches}}
+      <tr>
+        <td>{{.ReceivedDate}}</td>
+        <td><strong>{{.IngredientName}}</strong></td>
+        <td>{{if .Supplier}}{{.Supplier}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num">{{.InitialQty}} {{.BaseUnit}}</td>
+        <td class="num">
+          <strong>{{.RemainingQty}} {{.BaseUnit}}</strong>
+          {{if not .Depleted}}<br /><span class="muted">{{.Equivalent}}</span>{{end}}
+        </td>
+        <td class="num">{{.UnitCost}}</td>
+        <td class="num">{{.TotalCost}}</td>
+        <td>
+          {{if .Depleted}}
+          <span class="badge badge--muted">Habis</span>
+          {{else}}
+          <span class="badge badge--current">Tersedia</span>
+          {{end}}
+        </td>
+      </tr>
+      {{else}}
+      <tr>
+        <td colspan="8" class="empty">Belum ada batch stok. Catat pembelian untuk membuat batch baru.</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

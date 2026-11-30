@@ -1,5 +1,101 @@
 {{define "content"}}
-<div class="page-header"><div><h1>Laporan Pemakaian</h1><p class="page-subtitle">Rencana dibanding realisasi pemakaian bahan.</p></div></div>
-<form method="get" action="/reports/usage" class="filter-form"><div class="field"><label for="date">Tanggal Produksi</label><input id="date" name="date" type="date" value="{{.date}}" required></div><div class="actions"><button class="button" type="submit">Lihat Laporan</button></div></form>{{template "form-errors" .errors}}
-<div class="table-wrap"><table><thead><tr><th>Tanggal Produksi</th><th class="num">Pesanan</th><th class="num">Total Porsi</th><th>Status</th></tr></thead><tbody>{{range .dates}}<tr><td><a href="/reports/usage/{{.Date}}"><strong>{{.Label}}</strong></a></td><td class="num">{{.OrderCount}}</td><td class="num">{{.TotalPortions}}</td><td>{{if .UsageRecorded}}<span class="badge badge--current">Sudah dicatat</span>{{else}}<span class="badge badge--muted">Belum dicatat</span>{{end}}</td></tr>{{else}}<tr><td colspan="4" class="empty">Belum ada tanggal produksi yang selesai.</td></tr>{{end}}</tbody></table></div>
+<div class="page-header">
+  <div>
+    <h1>Laporan Pemakaian</h1>
+    <p class="page-subtitle">Rencana dibanding realisasi pemakaian bahan, biaya FIFO, dan pelaksanaan produksi.</p>
+  </div>
+</div>
+
+<div class="stack">
+  <section>
+    <h2 class="section-title">Lihat Laporan Tanggal Produksi</h2>
+    <form method="get" action="/reports/usage" class="filter-form">
+      <div class="field">
+        <label for="date">Tanggal Produksi</label>
+        <input id="date" name="date" type="date" value="{{.date}}" required />
+      </div>
+      <div class="actions">
+        <button class="button" type="submit">Lihat Laporan</button>
+      </div>
+    </form>
+  </section>
+
+  <section>
+    <h2 class="section-title">Ringkasan Biaya Pemakaian Periode</h2>
+    <form method="get" action="/reports/usage" class="filter-form">
+      <div class="field">
+        <label for="from">Dari Tanggal</label>
+        <input id="from" name="from" type="date" value="{{.periodSummary.From}}" />
+      </div>
+      <div class="field">
+        <label for="to">Sampai Tanggal</label>
+        <input id="to" name="to" type="date" value="{{.periodSummary.To}}" />
+      </div>
+      <div class="actions">
+        <button class="button button--secondary" type="submit">Filter Periode</button>
+        <a href="/reports/usage" class="button button--secondary">Reset</a>
+      </div>
+    </form>
+
+    <div class="alert-wide">{{template "form-errors" .errors}}</div>
+
+    <div class="summary">
+      <dl>
+        <div>
+          <dt>Total Biaya Bahan Baku (FIFO)</dt>
+          <dd>{{.periodSummary.TotalIngredientCost}}</dd>
+        </div>
+        <div>
+          <dt>Nilai Pemakaian Komponen</dt>
+          <dd>{{.periodSummary.TotalComponentCost}}</dd>
+        </div>
+        <div>
+          <dt>Produksi Menu Tercatat</dt>
+          <dd>{{.periodSummary.MenuProductionCount}}</dd>
+        </div>
+        <div>
+          <dt>Produksi Komponen Tercatat</dt>
+          <dd>{{.periodSummary.CompProductionCount}}</dd>
+        </div>
+        <div>
+          <dt>Transaksi Pemakaian</dt>
+          <dd>{{.periodSummary.UsageTransactionQty}}</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Daftar Tanggal Produksi</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tanggal Produksi</th>
+            <th class="num">Pesanan</th>
+            <th class="num">Total Porsi</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .dates}}
+          <tr>
+            <td><a href="/reports/usage/{{.Date}}"><strong>{{.Label}}</strong></a></td>
+            <td class="num">{{.OrderCount}}</td>
+            <td class="num">{{.TotalPortions}}</td>
+            <td>
+              {{if .UsageRecorded}}<span class="badge badge--current">Sudah dicatat</span>
+              {{else}}<span class="badge badge--muted">Belum dicatat</span>{{end}}
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="4" class="empty">Belum ada tanggal produksi yang selesai.</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
 {{end}}

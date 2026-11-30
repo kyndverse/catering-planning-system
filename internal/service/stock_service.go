@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"golang-web/internal/model"
 	"golang-web/internal/repository"
 	"golang-web/internal/timeutil"
@@ -22,14 +23,16 @@ var stockQuantityPattern = regexp.MustCompile(`^\d{1,12}(\.\d{1,6})?$`)
 var moneyPattern = regexp.MustCompile(`^\d{1,13}(\.\d{1,2})?$`)
 
 type StockService struct {
-	DB              *sql.DB
-	Validator       *validator.Validator
-	StockRepository *repository.StockRepository
+	DB                  *sql.DB
+	Validator           *validator.Validator
+	StockRepository     *repository.StockRepository
+	ComponentRepository *repository.ComponentRepository
 }
 
-func NewStockService(db *sql.DB, v *validator.Validator, r *repository.StockRepository) *StockService {
-	return &StockService{db, v, r}
+func NewStockService(db *sql.DB, v *validator.Validator, r *repository.StockRepository, cr *repository.ComponentRepository) *StockService {
+	return &StockService{DB: db, Validator: v, StockRepository: r, ComponentRepository: cr}
 }
+
 func ParsePositiveQuantity(raw string) (string, bool) {
 	s := strings.TrimSpace(raw)
 	if !stockQuantityPattern.MatchString(s) {
@@ -38,6 +41,7 @@ func ParsePositiveQuantity(raw string) (string, bool) {
 	v, ok := new(big.Rat).SetString(s)
 	return s, ok && v.Sign() > 0
 }
+
 func ParseMoney(raw string) (string, bool) {
 	s := strings.TrimSpace(raw)
 	if !moneyPattern.MatchString(s) {
@@ -46,7 +50,9 @@ func ParseMoney(raw string) (string, bool) {
 	v, ok := new(big.Rat).SetString(s)
 	return s, ok && v.Sign() >= 0
 }
+
 func IsZeroMoney(s string) bool { v, ok := new(big.Rat).SetString(s); return ok && v.Sign() == 0 }
+
 func SignedAdjustment(d, q string) (string, bool) {
 	if d == "increase" {
 		return q, true
@@ -56,7 +62,9 @@ func SignedAdjustment(d, q string) (string, bool) {
 	}
 	return "", false
 }
+
 func NegateForUsage(q string) string { return "-" + q }
+
 func (s *StockService) ListStocks(ctx context.Context, req model.SearchStockRequest) ([]model.StockRecord, int, error) {
 	tx, e := s.DB.BeginTx(ctx, nil)
 	if e != nil {
@@ -75,6 +83,42 @@ func (s *StockService) ListStocks(ctx context.Context, req model.SearchStockRequ
 	}
 	return rows, n, tx.Commit()
 }
+
+func (s *StockService) ListComponentStocks(ctx context.Context, q string) ([]model.ComponentStockSummary, error) {
+	tx, e := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return nil, e
+	}
+	defer tx.Rollback()
+	rows, e := s.StockRepository.ListComponentStocks(tx, strings.TrimSpace(q))
+	if e != nil {
+		return nil, e
+	}
+	return rows, tx.Commit()
+}
+
+func (s *StockService) ListBatches(ctx context.Context, req model.SearchBatchRequest) ([]model.StockBatchRecord, validator.ValidatorErrors, error) {
+	f := model.SearchBatchRequest{OnlyRemaining: req.OnlyRemaining}
+	var ferr validator.ValidatorErrors
+	if req.IngredientID != "" {
+		if id, e := strconv.ParseInt(req.IngredientID, 10, 64); e == nil && id > 0 {
+			f.IngredientID = req.IngredientID
+		} else {
+			ferr = filterError()
+		}
+	}
+	tx, e := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return nil, ferr, e
+	}
+	defer tx.Rollback()
+	rows, e := s.StockRepository.ListBatches(tx, f)
+	if e != nil {
+		return nil, ferr, e
+	}
+	return rows, ferr, tx.Commit()
+}
+
 func (s *StockService) ListIngredientOptions(ctx context.Context) ([]model.IngredientOption, error) {
 	tx, e := s.DB.BeginTx(ctx, nil)
 	if e != nil {
@@ -87,9 +131,24 @@ func (s *StockService) ListIngredientOptions(ctx context.Context) ([]model.Ingre
 	}
 	return x, tx.Commit()
 }
+
+func (s *StockService) ListComponentOptions(ctx context.Context) ([]model.ComponentRecipeOption, error) {
+	tx, e := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return nil, e
+	}
+	defer tx.Rollback()
+	x, e := s.StockRepository.ListComponentOptions(tx)
+	if e != nil {
+		return nil, e
+	}
+	return x, tx.Commit()
+}
+
 func filterError() validator.ValidatorErrors {
 	return fieldError("Error", "Filter tidak valid dan diabaikan")
 }
+
 func (s *StockService) ListMovements(ctx context.Context, req model.SearchMovementRequest, now time.Time) ([]model.MovementRecord, int, int, validator.ValidatorErrors, error) {
 	f := repository.MovementFilter{}
 	var ferr validator.ValidatorErrors
@@ -158,6 +217,7 @@ func (s *StockService) ListMovements(ctx context.Context, req model.SearchMoveme
 	}
 	return rows, page, pages, ferr, tx.Commit()
 }
+
 func parseStockDate(raw string, now time.Time) (time.Time, validator.ValidatorErrors) {
 	d, e := timeutil.ParseDateISO(raw)
 	if e != nil {
@@ -168,6 +228,7 @@ func parseStockDate(raw string, now time.Time) (time.Time, validator.ValidatorEr
 	}
 	return d, nil
 }
+
 func parseStockID(raw string) (int64, validator.ValidatorErrors) {
 	id, e := strconv.ParseInt(raw, 10, 64)
 	if e != nil || id <= 0 {
@@ -175,6 +236,7 @@ func parseStockID(raw string) (int64, validator.ValidatorErrors) {
 	}
 	return id, nil
 }
+
 func merge(a, b validator.ValidatorErrors) validator.ValidatorErrors {
 	if a == nil {
 		return b
@@ -184,6 +246,7 @@ func merge(a, b validator.ValidatorErrors) validator.ValidatorErrors {
 	}
 	return a
 }
+
 func (s *StockService) validateBase(date, id, qty string, now time.Time) (time.Time, int64, string, validator.ValidatorErrors) {
 	d, e := parseStockDate(date, now)
 	x, ie := parseStockID(id)
@@ -193,11 +256,16 @@ func (s *StockService) validateBase(date, id, qty string, now time.Time) (time.T
 	}
 	return d, x, q, merge(e, ie)
 }
+
 func (s *StockService) RecordPurchase(ctx context.Context, r model.CreatePurchaseRequest, now time.Time) (*model.StockWriteResult, validator.ValidatorErrors, error) {
 	d, id, q, fe := s.validateBase(r.MovementDate, r.IngredientID, r.Quantity, now)
 	cost, ok := ParseMoney(r.TotalCost)
 	if !ok {
 		fe = merge(fe, fieldError("TotalCost", "Total harga harus angka 0 atau lebih (maksimal 2 angka desimal)"))
+	}
+	supplier := strings.TrimSpace(r.Supplier)
+	if len(supplier) > 100 {
+		fe = merge(fe, fieldError("Supplier", "Nama pemasok maksimal 100 karakter"))
 	}
 	note := strings.TrimSpace(r.Note)
 	if len(note) > 200 {
@@ -230,7 +298,7 @@ func (s *StockService) RecordPurchase(ctx context.Context, r model.CreatePurchas
 			return nil, fieldError("UpdatePrice", "Sudah ada harga acuan pada atau setelah tanggal ini. Hapus centang \"Perbarui harga acuan\" atau pakai tanggal yang lebih baru."), nil
 		}
 	}
-	if e = s.StockRepository.InsertPurchase(tx, id, d, q, cost, note); e != nil {
+	if e = s.StockRepository.InsertPurchase(tx, id, d, q, cost, supplier, note); e != nil {
 		return nil, nil, e
 	}
 	if r.UpdatePrice == "1" {
@@ -243,12 +311,28 @@ func (s *StockService) RecordPurchase(ctx context.Context, r model.CreatePurchas
 	}
 	return &model.StockWriteResult{IngredientID: id}, nil, nil
 }
+
 func (s *StockService) RecordUsage(ctx context.Context, r model.CreateUsageRequest, now time.Time) (*model.StockWriteResult, validator.ValidatorErrors, error) {
-	d, id, q, fe := s.validateBase(r.MovementDate, r.IngredientID, r.Quantity, now)
+	d, fe := parseStockDate(r.MovementDate, now)
 	p, pe := timeutil.ParseDateISO(r.ProductionDate)
 	if pe != nil {
 		fe = merge(fe, fieldError("ProductionDate", "Format tanggal tidak valid"))
 	}
+
+	rawTarget := strings.TrimSpace(r.Item)
+	if rawTarget == "" && strings.TrimSpace(r.IngredientID) != "" {
+		rawTarget = UsageKindIngredient + ":" + strings.TrimSpace(r.IngredientID)
+	}
+	kind, targetID, targetOK := ParseUsageTarget(rawTarget)
+	if !targetOK {
+		fe = merge(fe, fieldError("Item", "Pilih bahan baku atau komponen olahan"))
+	}
+
+	q, qOK := ParsePositiveQuantity(r.Quantity)
+	if !qOK {
+		fe = merge(fe, fieldError("Quantity", "Jumlah harus angka lebih dari 0 (maksimal 6 angka desimal)"))
+	}
+
 	note := strings.TrimSpace(r.Note)
 	if len(note) > 200 {
 		fe = merge(fe, fieldError("Note", "Catatan maksimal 200 karakter"))
@@ -256,12 +340,40 @@ func (s *StockService) RecordUsage(ctx context.Context, r model.CreateUsageReque
 	if fe != nil {
 		return nil, fe, nil
 	}
-	return s.recordNegative(ctx, id, d, NegateForUsage(q), p, note, r.ConfirmNegative, now, "USAGE")
+
+	tx, e := s.DB.BeginTx(ctx, nil)
+	if e != nil {
+		return nil, nil, e
+	}
+	defer tx.Rollback()
+
+	_, userErr, e := allocateSingleMaterialTx(tx, s.StockRepository, s.ComponentRepository, d, p, nil, nil, MaterialUsageInput{
+		Kind:     kind,
+		TargetID: targetID,
+		Quantity: q,
+	}, note)
+	if e != nil {
+		return nil, nil, e
+	}
+	if userErr != "" {
+		return nil, fieldError("Quantity", userErr), nil
+	}
+	if e = tx.Commit(); e != nil {
+		return nil, nil, e
+	}
+
+	res := &model.StockWriteResult{}
+	if kind == UsageKindIngredient {
+		res.IngredientID = targetID
+	} else {
+		res.ComponentRecipeID = targetID
+	}
+	return res, nil, nil
 }
+
 func (s *StockService) RecordAdjustment(ctx context.Context, r model.CreateAdjustmentRequest, now time.Time) (*model.StockWriteResult, validator.ValidatorErrors, error) {
 	d, id, q, fe := s.validateBase(r.MovementDate, r.IngredientID, r.Quantity, now)
-	signed, ok := SignedAdjustment(r.Direction, q)
-	if !ok {
+	if r.Direction != "increase" && r.Direction != "decrease" {
 		fe = merge(fe, fieldError("Direction", "Pilih jenis koreksi"))
 	}
 	note := strings.TrimSpace(r.Note)
@@ -274,14 +386,13 @@ func (s *StockService) RecordAdjustment(ctx context.Context, r model.CreateAdjus
 	if fe != nil {
 		return nil, fe, nil
 	}
-	return s.recordNegative(ctx, id, d, signed, time.Time{}, note, r.ConfirmNegative, now, "ADJUSTMENT")
-}
-func (s *StockService) recordNegative(ctx context.Context, id int64, d time.Time, delta string, p time.Time, note, confirm string, now time.Time, typ string) (*model.StockWriteResult, validator.ValidatorErrors, error) {
+
 	tx, e := s.DB.BeginTx(ctx, nil)
 	if e != nil {
 		return nil, nil, e
 	}
 	defer tx.Rollback()
+
 	ing, e := s.StockRepository.LockIngredient(tx, id)
 	if errors.Is(e, sql.ErrNoRows) {
 		return nil, fieldError("IngredientID", "Bahan baku tidak ditemukan"), nil
@@ -289,21 +400,44 @@ func (s *StockService) recordNegative(ctx context.Context, id int64, d time.Time
 	if e != nil {
 		return nil, nil, e
 	}
-	projected, negative, e := s.StockRepository.ProjectedStock(tx, id, delta)
-	if e != nil {
-		return nil, nil, e
-	}
-	if negative && confirm != "1" {
-		return &model.StockWriteResult{IngredientID: id, Warning: "Stok " + ing.Name + " akan menjadi " + view.FormatQuantity(projected) + " " + ing.BaseUnit + ". Pilih \"Tetap Catat\" jika memang sudah sesuai."}, nil, nil
-	}
-	if typ == "USAGE" {
-		e = s.StockRepository.InsertUsage(tx, id, d, delta, p, note)
+
+	if r.Direction == "increase" {
+		unitPriceStr, _, e := s.StockRepository.FindLatestPricePerBase(tx, id, d)
+		if e != nil {
+			return nil, nil, e
+		}
+		qRat, _ := parseRat(q)
+		uRat, _ := parseRat(unitPriceStr)
+		totCostStr := FormatRatDecimal(new(big.Rat).Mul(qRat, uRat), 2)
+		if e = s.StockRepository.InsertAdjustmentIncrease(tx, id, d, q, unitPriceStr, totCostStr, note); e != nil {
+			return nil, nil, e
+		}
 	} else {
-		e = s.StockRepository.InsertAdjustment(tx, id, d, delta, note)
+		batches, e := s.StockRepository.LockIngredientBatches(tx, id)
+		if e != nil {
+			return nil, nil, e
+		}
+		allocs, totalCost, e := runFIFOForStock(batches, q)
+		if e != nil {
+			var ie *InsufficientStockError
+			if errors.As(e, &ie) {
+				return nil, fieldError("Quantity", fmt.Sprintf(
+					"Stok %s tidak mencukupi untuk dikurangi (tersedia %s %s, pengurangan %s %s)",
+					ing.Name, view.FormatQuantity(ie.Available), ing.BaseUnit, view.FormatQuantity(ie.Requested), ing.BaseUnit,
+				)), nil
+			}
+			return nil, nil, e
+		}
+		for _, a := range allocs {
+			if e = s.StockRepository.DeductBatch(tx, a.BatchID, a.NewRemaining); e != nil {
+				return nil, nil, e
+			}
+		}
+		if e = s.StockRepository.InsertAdjustmentDecrease(tx, id, d, "-"+q, totalCost, note); e != nil {
+			return nil, nil, e
+		}
 	}
-	if e != nil {
-		return nil, nil, e
-	}
+
 	if e = tx.Commit(); e != nil {
 		return nil, nil, e
 	}

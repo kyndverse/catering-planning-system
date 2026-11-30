@@ -13,16 +13,38 @@ import (
 type StockRow struct {
 	IngredientID                                        int64
 	Name, Stock, Unit, PurchaseEquivalent, LastMovement string
+	ActiveBatches                                       int
 	Negative                                            bool
 }
+
+type StockBatchRow struct {
+	ID, IngredientID                                                   int64
+	IngredientName, BaseUnit, ReceivedDate, Supplier                   string
+	InitialQty, RemainingQty, UnitCost, TotalCost, Equivalent, Note    string
+	Depleted                                                           bool
+}
+
+type ComponentStockRow struct {
+	RecipeID                                                     int64
+	RecipeName, TypeLabel, YieldUnit, Stock, AvgUnitCost, LastAt string
+	ActiveBatches                                                int
+}
+
+type ComponentOptionRow struct {
+	ID                                            int64
+	Name, TypeLabel, YieldQty, YieldUnit, Stock   string
+}
+
 type MovementRow struct {
 	Date, IngredientName, Type, Quantity, Unit, Equivalent, ProductionDate, TotalCost, Note string
 	Negative                                                                                bool
 }
+
 type IngredientOptionRow struct {
 	ID                                                          int64
 	Name, BaseUnit, PurchaseUnit, BaseQtyPerPurchaseUnit, Stock string
 }
+
 type Pagination struct {
 	Page, TotalPages int
 	HasPrev, HasNext bool
@@ -40,10 +62,12 @@ func FormatSigned(s string) string {
 	}
 	return v
 }
+
 func IsNegative(s string) bool {
 	r, ok := new(big.Rat).SetString(strings.TrimSpace(s))
 	return ok && r.Sign() < 0
 }
+
 func Equivalent(q, b, u string) string {
 	a, ok := new(big.Rat).SetString(q)
 	if !ok {
@@ -52,6 +76,7 @@ func Equivalent(q, b, u string) string {
 	a.Abs(a)
 	return equivalent(a, b, u, false)
 }
+
 func StockEquivalent(q, b, u string) string {
 	a, ok := new(big.Rat).SetString(q)
 	if !ok {
@@ -61,6 +86,7 @@ func StockEquivalent(q, b, u string) string {
 	a.Abs(a)
 	return equivalent(a, b, u, negative)
 }
+
 func equivalent(a *big.Rat, b, u string, negative bool) string {
 	base, ok := new(big.Rat).SetString(b)
 	if !ok || base.Sign() <= 0 {
@@ -72,6 +98,7 @@ func equivalent(a *big.Rat, b, u string, negative bool) string {
 	}
 	return v + " " + u
 }
+
 func BuildMovementsURL(f repository.MovementFilter, page int) string {
 	q := url.Values{}
 	if f.IngredientID != "" {
@@ -94,6 +121,7 @@ func BuildMovementsURL(f repository.MovementFilter, page int) string {
 	}
 	return "/stock/movements?" + q.Encode()
 }
+
 func StockRows(x []model.StockRecord) []StockRow {
 	out := make([]StockRow, 0, len(x))
 	for _, v := range x {
@@ -101,10 +129,104 @@ func StockRows(x []model.StockRecord) []StockRow {
 		if v.LastMovement != nil {
 			d = timeutil.FormatDateID(*v.LastMovement)
 		}
-		out = append(out, StockRow{v.IngredientID, v.Name, FormatQuantity(v.StockQty), v.BaseUnit, StockEquivalent(v.StockQty, v.BaseQtyPerPurchaseUnit, v.PurchaseUnit), d, IsNegative(v.StockQty)})
+		out = append(out, StockRow{
+			IngredientID:       v.IngredientID,
+			Name:               v.Name,
+			Stock:              FormatQuantity(v.StockQty),
+			Unit:               v.BaseUnit,
+			PurchaseEquivalent: StockEquivalent(v.StockQty, v.BaseQtyPerPurchaseUnit, v.PurchaseUnit),
+			LastMovement:       d,
+			ActiveBatches:      v.ActiveBatches,
+			Negative:           IsNegative(v.StockQty),
+		})
 	}
 	return out
 }
+
+func StockBatchRows(x []model.StockBatchRecord) []StockBatchRow {
+	out := make([]StockBatchRow, 0, len(x))
+	for _, v := range x {
+		remRat, ok := new(big.Rat).SetString(v.RemainingQty)
+		depleted := !ok || remRat.Sign() <= 0
+
+		unitRat, okUnit := new(big.Rat).SetString(v.UnitCost)
+		unitCostFmt := FormatRupiahString(v.UnitCost)
+		if okUnit {
+			unitCostFmt = FormatRupiah(unitRat, 2, 4)
+		}
+
+		out = append(out, StockBatchRow{
+			ID:             v.ID,
+			IngredientID:   v.IngredientID,
+			IngredientName: v.IngredientName,
+			BaseUnit:       v.BaseUnit,
+			ReceivedDate:   timeutil.FormatDateID(v.ReceivedDate),
+			Supplier:       v.Supplier,
+			InitialQty:     FormatQuantity(v.InitialQty),
+			RemainingQty:   FormatQuantity(v.RemainingQty),
+			UnitCost:       unitCostFmt,
+			TotalCost:      FormatRupiahString(v.TotalCost),
+			Equivalent:     Equivalent(v.RemainingQty, v.BaseQtyPerPurchaseUnit, v.PurchaseUnit),
+			Note:           v.Note,
+			Depleted:       depleted,
+		})
+	}
+	return out
+}
+
+func RecipeTypeLabel(t string) string {
+	switch t {
+	case "PREPARED":
+		return "Olahan"
+	case "COMPONENT":
+		return "Komponen"
+	case "MENU":
+		return "Menu"
+	default:
+		return t
+	}
+}
+
+func ComponentStockRows(x []model.ComponentStockSummary) []ComponentStockRow {
+	out := make([]ComponentStockRow, 0, len(x))
+	for _, v := range x {
+		last := ""
+		if v.LastProduction != nil {
+			last = timeutil.FormatDateID(*v.LastProduction)
+		}
+		avgCost := ""
+		if avgRat, ok := new(big.Rat).SetString(v.AvgUnitCost); ok && avgRat.Sign() > 0 {
+			avgCost = FormatRupiah(avgRat, 2, 4)
+		}
+		out = append(out, ComponentStockRow{
+			RecipeID:      v.RecipeID,
+			RecipeName:    v.RecipeName,
+			TypeLabel:     RecipeTypeLabel(v.Type),
+			YieldUnit:     v.YieldUnit,
+			Stock:         FormatQuantity(v.StockQty),
+			AvgUnitCost:   avgCost,
+			LastAt:        last,
+			ActiveBatches: v.ActiveBatches,
+		})
+	}
+	return out
+}
+
+func ComponentOptionRows(x []model.ComponentRecipeOption) []ComponentOptionRow {
+	out := make([]ComponentOptionRow, 0, len(x))
+	for _, v := range x {
+		out = append(out, ComponentOptionRow{
+			ID:        v.ID,
+			Name:      v.Name,
+			TypeLabel: RecipeTypeLabel(v.Type),
+			YieldQty:  FormatQuantity(v.YieldQty),
+			YieldUnit: v.YieldUnit,
+			Stock:     FormatQuantity(v.StockQty),
+		})
+	}
+	return out
+}
+
 func MovementRows(x []model.MovementRecord) []MovementRow {
 	out := make([]MovementRow, 0, len(x))
 	for _, v := range x {
@@ -124,6 +246,7 @@ func MovementRows(x []model.MovementRecord) []MovementRow {
 	}
 	return out
 }
+
 func IngredientOptionRows(x []model.IngredientOption) []IngredientOptionRow {
 	out := make([]IngredientOptionRow, 0, len(x))
 	for _, v := range x {

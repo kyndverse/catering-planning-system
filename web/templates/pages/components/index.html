@@ -1,0 +1,93 @@
+{{define "content"}}
+<div class="page-header">
+  <div>
+    <h1>Produksi Komponen Olahan</h1>
+    <p class="page-subtitle">Pengolahan komponen/sub-resep dan stok komponen tersedia.</p>
+  </div>
+  <a href="/components/new" class="button">Catat Produksi Komponen</a>
+</div>
+
+<div class="stack">
+  <section>
+    <h2 class="section-title">Stok Komponen Tersedia</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Komponen / Olahan</th>
+            <th>Jenis</th>
+            <th class="num">Stok Tersedia</th>
+            <th class="num">Biaya Rata-rata / Satuan</th>
+            <th class="num">Batch Aktif</th>
+            <th>Produksi Terakhir</th>
+            <th><span class="sr-only">Aksi</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .stocks}}
+          <tr>
+            <td><a href="/recipes/{{.RecipeID}}"><strong>{{.RecipeName}}</strong></a></td>
+            <td><span class="badge badge--muted">{{.TypeLabel}}</span></td>
+            <td class="num"><strong>{{.Stock}} {{.YieldUnit}}</strong></td>
+            <td class="num">{{if .AvgUnitCost}}{{.AvgUnitCost}}{{else}}<span class="muted">—</span>{{end}}</td>
+            <td class="num">{{.ActiveBatches}}</td>
+            <td>{{if .LastAt}}{{.LastAt}}{{else}}<span class="muted">—</span>{{end}}</td>
+            <td>
+              <div class="actions">
+                <a href="/components/new?recipe_id={{.RecipeID}}" class="button button--secondary button--sm">Produksi</a>
+              </div>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="7" class="empty">Belum ada resep bertipe Komponen atau Olahan. Tambahkan di halaman Resep.</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Riwayat Produksi Komponen</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Komponen</th>
+            <th class="num">Target</th>
+            <th class="num">Hasil Aktual</th>
+            <th class="num">Sisa Stok</th>
+            <th class="num">Total Biaya FIFO</th>
+            <th class="num">Biaya / Satuan</th>
+            <th><span class="sr-only">Aksi</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .productions}}
+          <tr>
+            <td>{{.ProductionDate}}</td>
+            <td><a href="/components/{{.ID}}"><strong>{{.RecipeName}}</strong></a></td>
+            <td class="num">{{.TargetQty}} {{.YieldUnit}}</td>
+            <td class="num">{{.ActualQty}} {{.YieldUnit}}</td>
+            <td class="num">{{.RemainingQty}} {{.YieldUnit}}</td>
+            <td class="num">{{.TotalCost}}</td>
+            <td class="num">{{.UnitCost}}</td>
+            <td>
+              <div class="actions">
+                <a href="/components/{{.ID}}" class="button button--secondary button--sm">Detail</a>
+              </div>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="8" class="empty">Belum ada pencatatan produksi komponen.</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{{end}}

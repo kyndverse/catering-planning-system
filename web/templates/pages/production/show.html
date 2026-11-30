@@ -98,6 +98,7 @@
           <tr>
             <th>Menu</th>
             <th class="num">Total Porsi</th>
+            <th class="no-print"><span class="sr-only">Aksi</span></th>
           </tr>
         </thead>
         <tbody>
@@ -105,10 +106,19 @@
           <tr>
             <td><a href="/recipes/{{.MenuID}}">{{.MenuName}}</a></td>
             <td class="num">{{.Portions}} porsi</td>
+            <td class="no-print">
+              <div class="actions" style="justify-content: flex-end;">
+                <a
+                  href="/cogs/actual/new?production_date={{$.production.Date}}&amp;menu_id={{.MenuID}}&amp;target_portions={{.Portions}}"
+                  class="button button--secondary button--sm"
+                  >Catat Produksi</a
+                >
+              </div>
+            </td>
           </tr>
           {{else}}
           <tr>
-            <td colspan="2" class="empty">
+            <td colspan="3" class="empty">
               Pesanan pada tanggal ini belum berisi menu.
             </td>
           </tr>
@@ -119,6 +129,7 @@
           <tr>
             <td>Total</td>
             <td class="num">{{.production.TotalPortions}} porsi</td>
+            <td class="no-print"></td>
           </tr>
         </tfoot>
         {{end}}

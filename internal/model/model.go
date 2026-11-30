@@ -45,19 +45,25 @@ type UsageInputRow struct {
 	IngredientName, BaseUnit, BaseQtyPerPurchaseUnit, PlannedQty, ActualQty string
 	HasActual                                                               bool
 	PricePerPurchaseUnit                                                    *string
+	ActualCost                                                              *string
 }
 type UsageLine struct {
-	IngredientName, Unit, Status          string
-	Planned, Actual, Variance, Pct, Value *big.Rat
+	IngredientName, Unit, Status                      string
+	Planned, Actual, Variance, Pct, Value, ActualCost *big.Rat
 }
 type UsageSummary struct {
 	OverCount, UnderCount, UnrecordedCount int
-	TotalValue                             *big.Rat
-	HasValue, PriceIncomplete              bool
+	TotalValue, TotalActualCost            *big.Rat
+	HasValue, HasActualCost                bool
+	PriceIncomplete                        bool
 }
 type UsageReport struct {
 	Date                      time.Time
 	OrderCount, TotalPortions int
 	Lines                     []UsageLine
 	Summary                   UsageSummary
+	ComponentUsages           []ComponentUsageReportRow
+	MenuProductions           []MenuProductionSummary
+	ComponentProductions      []ComponentProductionSummary
+	UsageLogs                 []MaterialUsageDetail
 }

@@ -31,6 +31,8 @@ func Bootstrap(config *BootstrapConfig) {
 	orderRepo := repository.NewOrderRepository(config.Logger)
 	productionRepo := repository.NewProductionRepository(config.Logger)
 	stockRepo := repository.NewStockRepository(config.Logger)
+	componentRepo := repository.NewComponentRepository(config.Logger)
+	menuProductionRepo := repository.NewMenuProductionRepository(config.Logger)
 	cogsRepo := repository.NewCogsRepository(config.Logger)
 	usageReportRepo := repository.NewUsageReportRepository(config.Logger)
 
@@ -39,9 +41,11 @@ func Bootstrap(config *BootstrapConfig) {
 	recipeService := service.NewRecipesService(config.Logger, config.DB, config.Validator, recipeRepo)
 	orderService := service.NewOrdersService(config.Logger, config.DB, config.Validator, orderRepo)
 	productionService := service.NewProductionService(config.Logger, config.DB, productionRepo, orderRepo)
-	stockService := service.NewStockService(config.DB, config.Validator, stockRepo)
+	stockService := service.NewStockService(config.DB, config.Validator, stockRepo, componentRepo)
+	componentService := service.NewComponentService(config.Logger, config.DB, stockRepo, componentRepo)
+	menuProductionService := service.NewMenuProductionService(config.Logger, config.DB, stockRepo, componentRepo, menuProductionRepo)
 	cogsService := service.NewCogsService(config.Logger, config.DB, cogsRepo)
-	usageReportService := service.NewUsageReportService(config.Logger, config.DB, usageReportRepo, orderRepo)
+	usageReportService := service.NewUsageReportService(config.Logger, config.DB, usageReportRepo, orderRepo, stockRepo)
 
 	// setup handler
 	renderer := web.NewRenderer()
@@ -51,7 +55,8 @@ func Bootstrap(config *BootstrapConfig) {
 	orderHandler := handler.NewOrderHandler(config.Logger, renderer, config.Decoder, orderService)
 	productionHandler := handler.NewProductionHandler(config.Logger, renderer, productionService)
 	stockHandler := handler.NewStockHandler(config.Logger, renderer, config.Decoder, stockService)
-	cogsHandler := handler.NewCogsHandler(config.Logger, renderer, cogsService)
+	componentHandler := handler.NewComponentHandler(config.Logger, renderer, componentService, stockService)
+	cogsHandler := handler.NewCogsHandler(config.Logger, renderer, cogsService, menuProductionService, stockService)
 	usageReportHandler := handler.NewUsageReportHandler(config.Logger, renderer, usageReportService)
 
 	// setup route
@@ -63,6 +68,7 @@ func Bootstrap(config *BootstrapConfig) {
 		OrderHandler:       orderHandler,
 		ProductionHandler:  productionHandler,
 		StockHandler:       stockHandler,
+		ComponentHandler:   componentHandler,
 		CogsHandler:        cogsHandler,
 		UsageReportHandler: usageReportHandler,
 	}

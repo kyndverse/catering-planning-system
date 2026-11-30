@@ -3,15 +3,9 @@
   <h1>Koreksi Stok</h1>
 </div>
 
-{{if .warning}}
-<div class="notice notice--warning" role="alert">{{.warning}}</div>
-{{end}}
-
 {{template "form-errors" .form.Errors}}
 
 <form method="post" action="{{.form.Action}}" class="form">
-  <input type="hidden" name="confirm_negative" value="{{.form.Data.ConfirmNegative}}" />
-
   <div class="field">
     <label for="movement_date">Tanggal Koreksi</label>
     <input
@@ -58,6 +52,7 @@
         Kurangi stok
       </label>
     </div>
+    <p class="field-hint">Pengurangan stok akan divalidasi secara FIFO dan ditolak jika melebihi stok tersedia.</p>
   </div>
 
   <div class="field">
@@ -83,10 +78,10 @@
       name="note"
       rows="3"
       maxlength="500"
-      placeholder="Contoh: Stok awal, hasil hitung fisik, atau salah catat pemakaian"
+      placeholder="Contoh: Stok awal, hasil hitung fisik, atau bahan rusak"
       required
     >{{.form.Data.Note}}</textarea>
-    <p class="field-hint">Wajib diisi. Koreksi juga dipakai untuk memasukkan stok awal.</p>
+    <p class="field-hint">Wajib diisi. Koreksi tambah juga dipakai untuk memasukkan stok awal.</p>
   </div>
 
   <div class="form-actions">

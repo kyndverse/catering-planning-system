@@ -45,13 +45,48 @@ func (h *StockHandler) Index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	compRows, e := h.StockService.ListComponentStocks(r.Context(), query)
+	if e != nil {
+		h.serverError(w, e)
+		return
+	}
+
 	h.Renderer.Render(w, "stocks/index.html", map[string]any{
-		"title":         "Stok",
-		"active":        "stock",
-		"errors":        nil,
-		"negativeCount": n,
-		"filter":        request,
-		"stocks":        view.StockRows(rows),
+		"title":           "Stok",
+		"active":          "stock",
+		"errors":          nil,
+		"negativeCount":   n,
+		"filter":          request,
+		"stocks":          view.StockRows(rows),
+		"componentStocks": view.ComponentStockRows(compRows),
+	})
+}
+
+func (h *StockHandler) Batches(w http.ResponseWriter, r *http.Request) {
+	req := model.SearchBatchRequest{
+		IngredientID:  r.URL.Query().Get("ingredient_id"),
+		OnlyRemaining: r.URL.Query().Get("only_remaining"),
+	}
+
+	rows, fe, err := h.StockService.ListBatches(r.Context(), req)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+
+	opts, err := h.StockService.ListIngredientOptions(r.Context())
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+
+	h.Renderer.Render(w, "stocks/batches.html", map[string]any{
+		"title":             "Batch Stok (FIFO)",
+		"active":            "stock",
+		"errors":            fe,
+		"filter":            req,
+		"ingredientOptions": view.IngredientOptionRows(opts),
+		"batches":           view.StockBatchRows(rows),
 	})
 }
 
@@ -122,18 +157,30 @@ func normalizedMovementFilter(req model.SearchMovementRequest) repository.Moveme
 }
 
 func (h *StockHandler) NewPurchasePage(w http.ResponseWriter, r *http.Request) {
-	h.renderPurchase(w, model.CreatePurchaseRequest{
+	h.renderPurchase(w, r.Context(), model.CreatePurchaseRequest{
 		MovementDate: timeutil.FormatDateISO(timeutil.Today(time.Now())),
 		IngredientID: r.URL.Query().Get("ingredient_id")}, nil)
 }
 
 func (h *StockHandler) NewUsagePage(w http.ResponseWriter, r *http.Request) {
 	today := timeutil.FormatDateISO(timeutil.Today(time.Now()))
-	h.renderUsage(w, model.CreateUsageRequest{MovementDate: today, ProductionDate: today, IngredientID: r.URL.Query().Get("ingredient_id")}, nil, "")
+	item := r.URL.Query().Get("item")
+	if item == "" && r.URL.Query().Get("ingredient_id") != "" {
+		item = "ingredient:" + r.URL.Query().Get("ingredient_id")
+	}
+	h.renderUsage(w, r.Context(), model.CreateUsageRequest{
+		MovementDate:   today,
+		ProductionDate: today,
+		Item:           item,
+		IngredientID:   r.URL.Query().Get("ingredient_id"),
+	}, nil)
 }
 
 func (h *StockHandler) NewAdjustmentPage(w http.ResponseWriter, r *http.Request) {
-	h.renderAdjustment(w, model.CreateAdjustmentRequest{MovementDate: timeutil.FormatDateISO(timeutil.Today(time.Now())), IngredientID: r.URL.Query().Get("ingredient_id")}, nil, "")
+	h.renderAdjustment(w, r.Context(), model.CreateAdjustmentRequest{
+		MovementDate: timeutil.FormatDateISO(timeutil.Today(time.Now())),
+		IngredientID: r.URL.Query().Get("ingredient_id"),
+	}, nil)
 }
 
 func (h *StockHandler) CreatePurchase(w http.ResponseWriter, r *http.Request) {
@@ -147,10 +194,10 @@ func (h *StockHandler) CreatePurchase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if fe != nil {
-		h.renderPurchase(w, x, fe)
+		h.renderPurchase(w, r.Context(), x, fe)
 		return
 	}
-	http.Redirect(w, r, "/stock/movements?ingredient_id="+strconv.FormatInt(res.IngredientID, 10), http.StatusSeeOther)
+	http.Redirect(w, r, "/stock/batches?ingredient_id="+strconv.FormatInt(res.IngredientID, 10), http.StatusSeeOther)
 }
 
 func (h *StockHandler) CreateUsage(w http.ResponseWriter, r *http.Request) {
@@ -166,17 +213,15 @@ func (h *StockHandler) CreateUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if fe != nil {
-		h.renderUsage(w, x, fe, "")
+		h.renderUsage(w, r.Context(), x, fe)
 		return
 	}
 
-	if res.Warning != "" {
-		x.ConfirmNegative = "1"
-		h.renderUsage(w, x, nil, res.Warning)
+	if res.IngredientID > 0 {
+		http.Redirect(w, r, "/stock/movements?ingredient_id="+strconv.FormatInt(res.IngredientID, 10), http.StatusSeeOther)
 		return
 	}
-
-	http.Redirect(w, r, "/stock/movements?ingredient_id="+strconv.FormatInt(res.IngredientID, 10), http.StatusSeeOther)
+	http.Redirect(w, r, "/reports/usage/"+x.ProductionDate, http.StatusSeeOther)
 }
 
 func (h *StockHandler) CreateAdjustment(w http.ResponseWriter, r *http.Request) {
@@ -190,13 +235,7 @@ func (h *StockHandler) CreateAdjustment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if fe != nil {
-		h.renderAdjustment(w, x, fe, "")
-		return
-	}
-
-	if res.Warning != "" {
-		x.ConfirmNegative = "1"
-		h.renderAdjustment(w, x, nil, res.Warning)
+		h.renderAdjustment(w, r.Context(), x, fe)
 		return
 	}
 
@@ -217,8 +256,8 @@ func (h *StockHandler) decode(w http.ResponseWriter, r *http.Request, x any) boo
 	return true
 }
 
-func (h *StockHandler) renderPurchase(w http.ResponseWriter, x model.CreatePurchaseRequest, e map[string]string) {
-	opts, err := h.StockService.ListIngredientOptions(context.Background())
+func (h *StockHandler) renderPurchase(w http.ResponseWriter, ctx context.Context, x model.CreatePurchaseRequest, e map[string]string) {
+	opts, err := h.StockService.ListIngredientOptions(ctx)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -237,21 +276,22 @@ func (h *StockHandler) renderPurchase(w http.ResponseWriter, x model.CreatePurch
 	})
 }
 
-func (h *StockHandler) renderUsage(w http.ResponseWriter, x model.CreateUsageRequest, e map[string]string, warn string) {
-	opts, err := h.StockService.ListIngredientOptions(context.Background())
+func (h *StockHandler) renderUsage(w http.ResponseWriter, ctx context.Context, x model.CreateUsageRequest, e map[string]string) {
+	opts, err := h.StockService.ListIngredientOptions(ctx)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	compOpts, err := h.StockService.ListComponentOptions(ctx)
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
 
-	label := "Catat Pemakaian"
-	if warn != "" {
-		label = "Tetap Catat"
-	}
-
 	formData := model.FormData[model.CreateUsageRequest]{
 		Action: "/stock/usages",
-		Data:   x, Errors: e,
+		Data:   x,
+		Errors: e,
 	}
 
 	h.Renderer.Render(w, "stocks/usage.html", map[string]any{
@@ -259,23 +299,18 @@ func (h *StockHandler) renderUsage(w http.ResponseWriter, x model.CreateUsageReq
 		"active":            "stock",
 		"today":             timeutil.FormatDateISO(timeutil.Today(time.Now())),
 		"ingredientOptions": view.IngredientOptionRows(opts),
+		"componentOptions":  view.ComponentOptionRows(compOpts),
 		"form":              formData,
-		"warning":           warn,
-		"submitLabel":       label,
+		"submitLabel":       "Catat Pemakaian",
 		"cancelURL":         "/stock",
 	})
 }
 
-func (h *StockHandler) renderAdjustment(w http.ResponseWriter, x model.CreateAdjustmentRequest, e map[string]string, warn string) {
-	opts, err := h.StockService.ListIngredientOptions(context.Background())
+func (h *StockHandler) renderAdjustment(w http.ResponseWriter, ctx context.Context, x model.CreateAdjustmentRequest, e map[string]string) {
+	opts, err := h.StockService.ListIngredientOptions(ctx)
 	if err != nil {
 		h.serverError(w, err)
 		return
-	}
-
-	label := "Catat Koreksi"
-	if warn != "" {
-		label = "Tetap Catat"
 	}
 
 	formData := model.FormData[model.CreateAdjustmentRequest]{
@@ -290,8 +325,7 @@ func (h *StockHandler) renderAdjustment(w http.ResponseWriter, x model.CreateAdj
 		"today":             timeutil.FormatDateISO(timeutil.Today(time.Now())),
 		"ingredientOptions": view.IngredientOptionRows(opts),
 		"form":              formData,
-		"warning":           warn,
-		"submitLabel":       label,
+		"submitLabel":       "Catat Koreksi",
 		"cancelURL":         "/stock",
 	})
 }

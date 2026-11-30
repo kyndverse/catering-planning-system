@@ -1,0 +1,167 @@
+{{define "content"}}
+<div class="page-header">
+  <div>
+    <h1>Catat Produksi Menu &amp; HPP Aktual</h1>
+    <p class="page-subtitle">Biaya bahan baku &amp; komponen olahan dialokasikan secara FIFO tanpa penghitungan ganda.</p>
+  </div>
+  <a href="/cogs/actual" class="button button--secondary">Kembali</a>
+</div>
+
+<form method="get" action="/cogs/actual/new" class="filter-form" id="menu-preview-form">
+  <div class="field">
+    <label for="preview_menu_id">Menu</label>
+    <select id="preview_menu_id" name="menu_id" required>
+      <option value="">Pilih menu…</option>
+      {{range .menuOptions}}
+      <option value="{{.ID}}" {{if eq $.form.Data.MenuID (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>
+      {{end}}
+    </select>
+  </div>
+  <div class="field">
+    <label for="preview_target_portions">Target Porsi</label>
+    <input id="preview_target_portions" name="target_portions" type="number" min="1" max="100000" value="{{.form.Data.TargetPortions}}" placeholder="1" />
+  </div>
+  <input type="hidden" name="production_date" value="{{.form.Data.ProductionDate}}" />
+  <div class="actions">
+    <button type="submit" class="button button--secondary">Hitung Kebutuhan</button>
+  </div>
+</form>
+
+<div class="alert-wide">{{template "form-errors" .form.Errors}}</div>
+
+{{if .selectedMenu}}
+<form method="post" action="{{.form.Action}}" class="stack">
+  <input type="hidden" name="menu_id" value="{{.form.Data.MenuID}}" />
+
+  <section class="form">
+    <div class="field">
+      <label for="production_date">Tanggal Produksi</label>
+      <input id="production_date" name="production_date" type="date" value="{{.form.Data.ProductionDate}}" max="{{.today}}" required />
+    </div>
+
+    <div class="field">
+      <label for="target_portions">Target Porsi</label>
+      <input id="target_portions" name="target_portions" type="number" min="1" max="100000" value="{{.form.Data.TargetPortions}}" required />
+    </div>
+
+    <div class="field">
+      <label for="actual_portions">Jumlah Porsi Aktual Dihasilkan</label>
+      <input id="actual_portions" name="actual_portions" type="number" min="1" max="100000" value="{{.form.Data.ActualPortions}}" required />
+      <p class="field-hint">HPP Aktual per porsi = Total Biaya Bahan FIFO &divide; Jumlah Porsi Aktual.</p>
+    </div>
+
+    <div class="field">
+      <label for="note">Catatan (opsional)</label>
+      <input id="note" name="note" type="text" maxlength="300" value="{{.form.Data.Note}}" placeholder="Contoh: Pesanan Bu Yuni" autocomplete="off" />
+    </div>
+  </section>
+
+  <section>
+    <h2 class="section-title">Pemakaian Bahan Baku &amp; Komponen Aktual</h2>
+    <p class="field-hint" style="margin-bottom: 0.75rem;">
+      Untuk komponen yang sudah diproduksi sebelumnya, pemakaian mengambil stok komponen olahan (biaya diteruskan tanpa hitung ganda).
+      Isi 0 jika item tertentu tidak terpakai. Transaksi ditolak bila stok kurang.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Bahan / Komponen</th>
+            <th>Jenis</th>
+            <th class="num">Stok Tersedia</th>
+            <th class="num">Kebutuhan Rencana</th>
+            <th class="num">Pemakaian Aktual</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .plannedItems}}
+          <tr>
+            <td><strong>{{.Name}}</strong></td>
+            <td>
+              {{if eq .Kind "component"}}<span class="badge">Komponen</span>{{else}}<span class="badge badge--muted">Bahan Baku</span>{{end}}
+            </td>
+            <td class="num">{{.AvailableStock}} {{.Unit}}</td>
+            <td class="num">{{.PlannedQty}} {{.Unit}}</td>
+            <td class="num">
+              <div class="inline-form" style="justify-content: flex-end;">
+                <input type="hidden" name="item" value="{{.Kind}}:{{.TargetID}}" />
+                <input type="number" name="quantity" inputmode="decimal" step="any" min="0" value="{{.ActualQty}}" required />
+                <span class="muted">{{.Unit}}</span>
+              </div>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="5" class="empty">Menu ini belum memiliki isi resep. Gunakan bahan tambahan di bawah.</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h3 class="section-title">Bahan / Komponen Tambahan (Opsional)</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Bahan Baku / Komponen</th>
+            <th class="num">Jumlah Aktual</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .extraLines}}
+          {{$line := .}}
+          <tr>
+            <td>
+              <select name="item" style="width: 100%; height: 2rem; padding: 0.25rem 0.5rem;">
+                <option value="">Tidak ada…</option>
+                <optgroup label="Bahan Baku">
+                  {{range $.ingredientOptions}}
+                  <option value="ingredient:{{.ID}}" {{if eq $line.Item (printf "ingredient:%d" .ID)}}selected{{end}}>{{.Name}} ({{.BaseUnit}}) — stok {{.Stock}} {{.BaseUnit}}</option>
+                  {{end}}
+                </optgroup>
+                <optgroup label="Komponen Olahan">
+                  {{range $.componentOptions}}
+                  <option value="component:{{.ID}}" {{if eq $line.Item (printf "component:%d" .ID)}}selected{{end}}>{{.Name}} ({{.YieldUnit}}) — stok {{.Stock}} {{.YieldUnit}}</option>
+                  {{end}}
+                </optgroup>
+              </select>
+            </td>
+            <td class="num">
+              <div class="inline-form" style="justify-content: flex-end;">
+                <input type="number" name="quantity" inputmode="decimal" step="any" min="0" value="{{.Quantity}}" placeholder="0" />
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button type="submit" class="button">Simpan &amp; Hitung HPP Aktual</button>
+    <a href="/cogs/actual" class="button button--secondary">Batal</a>
+  </div>
+</form>
+{{else}}
+<div class="panel">
+  <p class="muted">Pilih menu di atas untuk menampilkan kebutuhan bahan dan mencatat pelaksanaan produksi.</p>
+</div>
+{{end}}
+
+<script>
+  (function () {
+    var sel = document.getElementById("preview_menu_id");
+    if (sel) {
+      sel.addEventListener("change", function () {
+        if (sel.value) {
+          document.getElementById("menu-preview-form").submit();
+        }
+      });
+    }
+  })();
+</script>
+{{end}}

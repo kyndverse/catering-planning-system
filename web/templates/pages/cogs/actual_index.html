@@ -1,0 +1,57 @@
+{{define "content"}}
+<div class="page-header">
+  <div>
+    <h1>HPP Aktual (Realisasi FIFO)</h1>
+    <p class="page-subtitle">Dihitung dari biaya batch aktual bahan baku &amp; komponen yang dipakai dibagi porsi aktual.</p>
+  </div>
+  <div class="actions">
+    <a href="/cogs/actual/new" class="button">Catat Produksi Menu</a>
+  </div>
+</div>
+
+<div class="button-group" role="group" aria-label="Pilih mode HPP">
+  <a href="/cogs" class="button button--sm button--secondary">HPP Estimasi (Acuan)</a>
+  <a href="/cogs/actual" class="button button--sm">HPP Aktual (Realisasi FIFO)</a>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Tanggal Produksi</th>
+        <th>Menu</th>
+        <th class="num">Target</th>
+        <th class="num">Porsi Aktual</th>
+        <th class="num">Total Biaya Aktual</th>
+        <th class="num">HPP Aktual / Porsi</th>
+        <th class="num">HPP Estimasi</th>
+        <th class="num">Selisih / Porsi</th>
+        <th><span class="sr-only">Aksi</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .productions}}
+      <tr>
+        <td>{{.ProductionDate}}</td>
+        <td><a href="/cogs/actual/{{.ID}}"><strong>{{.MenuName}}</strong></a></td>
+        <td class="num">{{.TargetPortions}} porsi</td>
+        <td class="num">{{.ActualPortions}} porsi</td>
+        <td class="num">{{.TotalCost}}</td>
+        <td class="num"><strong>{{.ActualHppPerPortion}}</strong></td>
+        <td class="num">{{if .HasEstimated}}{{.EstimatedHpp}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num{{if .VarianceOver}} qty-out{{end}}">{{if .HasEstimated}}{{.VariancePerPortion}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td>
+          <div class="actions">
+            <a href="/cogs/actual/{{.ID}}" class="button button--secondary button--sm">Detail</a>
+          </div>
+        </td>
+      </tr>
+      {{else}}
+      <tr>
+        <td colspan="9" class="empty">Belum ada realisasi produksi menu. Klik "Catat Produksi Menu" untuk menghitung HPP aktual.</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
